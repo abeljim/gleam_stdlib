@@ -1,6 +1,8 @@
 -module(gleam_stdlib).
 
 -export([
+    capture_buffer_new/0, capture_buffer_append/2, capture_buffer_contents/1,
+    seeded_generator_new/1, seeded_generator_next/1,
     map_get/2, iodata_append/2, identity/1, parse_int/1, parse_float/1,
     less_than/2, string_pop_grapheme/1, string_pop_codeunit/1,
     string_starts_with/2, wrap_list/1, string_ends_with/2, string_pad/4,
@@ -566,3 +568,29 @@ string_remove_suffix(String, Suffix) ->
         <<Prefix:Offset/binary, Suffix/binary>> -> Prefix;
         _ -> String
     end.
+
+%% Buffers for `io.capture`, kept in the process dictionary.
+
+capture_buffer_new() ->
+    Buffer = {gleam_capture_buffer, make_ref()},
+    erlang:put(Buffer, []),
+    Buffer.
+
+capture_buffer_append(Buffer, String) ->
+    erlang:put(Buffer, [String | erlang:get(Buffer)]),
+    nil.
+
+capture_buffer_contents(Buffer) ->
+    unicode:characters_to_binary(lists:reverse(erlang:erase(Buffer))).
+
+%% Seeded generators for `random.with_seed`, kept in the process dictionary.
+
+seeded_generator_new(Seed) ->
+    Generator = {gleam_seeded_generator, make_ref()},
+    erlang:put(Generator, rand:seed_s(exsss, Seed)),
+    Generator.
+
+seeded_generator_next(Generator) ->
+    {Float, State} = rand:uniform_s(erlang:get(Generator)),
+    erlang:put(Generator, State),
+    Float.

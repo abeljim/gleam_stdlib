@@ -44,15 +44,16 @@ pub type Uri {
 ///   )
 /// ```
 ///
-pub const empty = Uri(
-  scheme: None,
-  userinfo: None,
-  host: None,
-  port: None,
-  path: "",
-  query: None,
-  fragment: None,
-)
+pub const empty =
+  Uri(
+    scheme: None,
+    userinfo: None,
+    host: None,
+    port: None,
+    path: "",
+    query: None,
+    fragment: None,
+  )
 
 /// Parses a compliant URI string into the `Uri` type.
 /// If the string is not a valid URI string then an error is returned.

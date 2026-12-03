@@ -1138,3 +1138,32 @@ export function string_remove_suffix(string, suffix) {
   }
   return string;
 }
+
+// Buffers for `io.capture`.
+
+export function capture_buffer_new() {
+  return { parts: [] };
+}
+
+export function capture_buffer_append(buffer, string) {
+  buffer.parts.push(string);
+  return undefined;
+}
+
+export function capture_buffer_contents(buffer) {
+  return buffer.parts.join("");
+}
+
+// Seeded generators for `random.with_seed`, using mulberry32.
+
+export function seeded_generator_new(seed) {
+  return { state: Number(BigInt.asUintN(32, BigInt(seed))) };
+}
+
+export function seeded_generator_next(generator) {
+  generator.state = (generator.state + 0x6d2b79f5) | 0;
+  let t = generator.state;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}

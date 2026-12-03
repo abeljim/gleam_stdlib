@@ -30,6 +30,7 @@
 //// in mathematics.
 
 import gleam/order.{type Order}
+import gleam/random.{uniform}
 
 /// Attempts to parse a string as a `Float`, returning `Error(Nil)` if it was
 /// not possible.
@@ -418,7 +419,9 @@ fn product_loop(numbers: List(Float), initial: Float) -> Float {
 /// Generates a random float between the given zero (inclusive) and one
 /// (exclusive).
 ///
-/// On Erlang this updates the random state in the process dictionary.
+/// This performs the `gleam/random` effect, so `random.with_seed` can make
+/// it repeatable. On Erlang it otherwise updates the random state in the
+/// process dictionary.
 /// See: <https://www.erlang.org/doc/man/rand.html#uniform-0>
 ///
 /// ## Examples
@@ -428,9 +431,9 @@ fn product_loop(numbers: List(Float), initial: Float) -> Float {
 /// // -> 0.646355926896028
 /// ```
 ///
-@external(erlang, "rand", "uniform")
-@external(javascript, "../gleam_stdlib.mjs", "random_uniform")
-pub fn random() -> Float
+pub fn random() -> Float {
+  uniform()
+}
 
 /// Computes the modulo of a float division of inputs as a `Result`.
 ///

@@ -5,8 +5,10 @@
 import gleam/bool
 import gleam/dict
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/random
 import gleam/result
 import gleam/set
 import gleam/string
@@ -326,4 +328,69 @@ pub fn bool_lazy_guard_test() {
       bool.lazy_guard(False, fn() { logged(1) }, fn() { logged(2) })
     })
     == #(2, ["2"])
+}
+
+// Ambient effects: printing and randomness
+
+fn greet(name: String) {
+  io.println("Hello, " <> name <> "!")
+}
+
+/// Annotated as total, but may still print: `Console` never needs handling.
+fn greet_total(name: String) -> Nil uses {} {
+  greet(name)
+}
+
+pub fn capture_test() {
+  assert io.capture(fn() {
+      greet("world")
+      io.print_error("oops")
+      42
+    })
+    == #(42, "Hello, world!\noops")
+}
+
+pub fn capture_total_function_test() {
+  assert io.capture(fn() { greet_total("total") }) == #(Nil, "Hello, total!\n")
+}
+
+pub fn redirect_test() {
+  let #(Nil, output) =
+    io.capture(fn() {
+      handle greet("world") {
+        io.print(text, resume) -> {
+          io.print(">> " <> text)
+          resume(Nil)
+        }
+        io.print_error(text, resume) -> {
+          io.print_error(text)
+          resume(Nil)
+        }
+      }
+    })
+  assert output == ">> Hello, world!\n"
+}
+
+pub fn capture_with_other_effects_test() {
+  assert collect_logs(fn() {
+      io.capture(fn() {
+        io.println("printed")
+        log("logged")
+        io.println("printed again")
+      })
+    })
+    == #(#(Nil, "printed\nprinted again\n"), ["logged"])
+}
+
+pub fn seeded_random_test() {
+  let roll = fn() { list.map([1, 2, 3, 4, 5], fn(_) { int.random(6) + 1 }) }
+  let first = random.with_seed(42, roll)
+  assert first == random.with_seed(42, roll)
+  assert first != random.with_seed(43, roll)
+  assert list.all(first, fn(x) { x >= 1 && x <= 6 })
+}
+
+pub fn seeded_shuffle_test() {
+  let shuffle = fn() { list.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) }
+  assert random.with_seed(7, shuffle) == random.with_seed(7, shuffle)
 }

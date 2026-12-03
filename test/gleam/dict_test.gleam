@@ -902,8 +902,6 @@ fn assert_dict_matches_proplist(
   case d == dict.from_list(proplist) {
     True -> Nil
     False ->
-      panic as {
-        "Structural equality failed with seed " <> int.to_string(seed)
-      }
+      panic as { "Structural equality failed with seed " <> int.to_string(seed) }
   }
 }

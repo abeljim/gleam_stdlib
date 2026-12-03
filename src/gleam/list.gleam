@@ -1583,8 +1583,7 @@ fn key_pop_loop(
 ) -> Result(#(v, List(#(k, v))), Nil) {
   case list {
     [] -> Error(Nil)
-    [#(k, v), ..rest] if k == key ->
-      Ok(#(v, reverse_and_prepend(checked, rest)))
+    [#(k, v), ..rest] if k == key -> Ok(#(v, reverse_and_prepend(checked, rest)))
     [first, ..rest] -> key_pop_loop(rest, key, [first, ..checked])
   }
 }
