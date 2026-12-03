@@ -216,8 +216,15 @@ pub fn map_values(in dict: Dict(k, v), with fun: fn(k, v) -> a) -> Dict(k, a) {
   do_map_values(fun, dict)
 }
 
+// The Gleam body is only used by `map_values$effects`, for callbacks that
+// perform effects. It builds the result with persistent inserts so a
+// continuation can safely be resumed more than once.
 @external(erlang, "maps", "map")
-fn do_map_values(f: fn(k, v) -> a, dict: Dict(k, v)) -> Dict(k, a)
+fn do_map_values(f: fn(k, v) -> a, dict: Dict(k, v)) -> Dict(k, a) {
+  fold_entries(entries(dict), new(), fn(key, value, acc) {
+    insert(acc, key, f(key, value))
+  })
+}
 
 /// Gets a list of all keys in a given dict.
 ///
@@ -277,16 +284,17 @@ pub fn filter(
   do_filter(predicate, dict)
 }
 
+// The Gleam body is only used by `filter$effects`, for callbacks that perform
+// effects. See `do_map_values`.
 @external(erlang, "maps", "filter")
+@external(javascript, "../dict.mjs", "filter")
 fn do_filter(f: fn(k, v) -> Bool, dict: Dict(k, v)) -> Dict(k, v) {
-  to_transient(new())
-  |> fold(over: dict, with: fn(transient, key, value) {
+  fold_entries(entries(dict), new(), fn(key, value, acc) {
     case f(key, value) {
-      True -> transient_insert(key, value, transient)
-      False -> transient
+      True -> insert(acc, key, value)
+      False -> acc
     }
   })
-  |> from_transient
 }
 
 /// Creates a new dict from a given dict, only including any entries for which the
@@ -489,8 +497,30 @@ pub fn fold(
   do_fold(fun, initial, dict)
 }
 
+// The Gleam body is only used by `fold$effects`, for callbacks that perform
+// effects.
 @external(erlang, "maps", "fold")
-fn do_fold(fun: fn(k, v, acc) -> acc, initial: acc, dict: Dict(k, v)) -> acc
+fn do_fold(fun: fn(k, v, acc) -> acc, initial: acc, dict: Dict(k, v)) -> acc {
+  fold_entries(entries(dict), initial, fun)
+}
+
+/// Every entry of a dict. Unlike `to_list` this never calls back into
+/// Gleam, so the bodies used for effectful callbacks can rely on it without
+/// becoming mutually recursive with `fold`.
+@external(erlang, "maps", "to_list")
+@external(javascript, "../dict.mjs", "entries")
+fn entries(dict: Dict(k, v)) -> List(#(k, v))
+
+fn fold_entries(
+  entries: List(#(k, v)),
+  acc: acc,
+  fun: fn(k, v, acc) -> acc,
+) -> acc {
+  case entries {
+    [] -> acc
+    [#(key, value), ..rest] -> fold_entries(rest, fun(key, value, acc), fun)
+  }
+}
 
 /// Calls a function for each key and value in a dict, discarding the return
 /// value.
@@ -541,7 +571,10 @@ pub fn combine(
   do_combine(fn(_, l, r) { fun(l, r) }, dict, other)
 }
 
+// The Gleam body is only used by `combine$effects`, for callbacks that
+// perform effects. See `do_map_values`.
 @external(erlang, "maps", "merge_with")
+@external(javascript, "../dict.mjs", "combine")
 fn do_combine(
   combine: fn(k, v, v) -> v,
   left: Dict(k, v),
@@ -552,12 +585,12 @@ fn do_combine(
     False -> #(right, left, fn(k, l, r) { combine(k, r, l) })
   }
 
-  to_transient(big)
-  |> fold(over: small, with: fn(transient, key, value) {
-    let update = fn(existing) { combine(key, existing, value) }
-    transient_update_with(key, update, value, transient)
+  fold_entries(entries(small), big, fn(key, value, acc) {
+    case get(acc, key) {
+      Ok(existing) -> insert(acc, key, combine(key, existing, value))
+      Error(Nil) -> insert(acc, key, value)
+    }
   })
-  |> from_transient
 }
 
 @external(erlang, "maps", "update_with")
@@ -571,23 +604,41 @@ fn transient_update_with(
 
 @internal
 pub fn group(key: fn(v) -> k, list: List(v)) -> Dict(k, List(v)) {
-  group_loop(to_transient(new()), key, list)
+  // Keys are computed before the transient dict is created, so that a key
+  // function that performs effects never runs while it is being mutated.
+  group_loop(to_transient(new()), keyed(list, key, []))
+}
+
+fn keyed(
+  list: List(v),
+  to_key: fn(v) -> k,
+  acc: List(#(k, v)),
+) -> List(#(k, v)) {
+  case list {
+    [] -> reverse(acc, [])
+    [value, ..rest] -> keyed(rest, to_key, [#(to_key(value), value), ..acc])
+  }
+}
+
+fn reverse(list: List(a), acc: List(a)) -> List(a) {
+  case list {
+    [] -> acc
+    [first, ..rest] -> reverse(rest, [first, ..acc])
+  }
 }
 
 fn group_loop(
   transient: TransientDict(k, List(v)),
-  to_key: fn(v) -> k,
-  list: List(v),
+  list: List(#(k, v)),
 ) -> Dict(k, List(v)) {
   case list {
     [] -> from_transient(transient)
-    [value, ..rest] -> {
-      let key = to_key(value)
+    [#(key, value), ..rest] -> {
       let update = fn(existing) { [value, ..existing] }
 
       transient
       |> transient_update_with(key, update, [value], _)
-      |> group_loop(to_key, rest)
+      |> group_loop(rest)
     }
   }
 }

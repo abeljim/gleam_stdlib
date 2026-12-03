@@ -3,7 +3,7 @@
  * These types can be checked using the typescript compiler with "checkjs" option.
  */
 
-import { isEqual, Result$Error, Result$Ok } from "./gleam.mjs";
+import { isEqual, Result$Error, Result$Ok, toList } from "./gleam.mjs";
 
 // -- HASH --------------------------------------------------------------------
 
@@ -763,4 +763,50 @@ function index(bitmap, bit) {
  */
 function hashbit(hash, shift) {
   return 1 << ((hash >>> shift) & mask);
+}
+
+/**
+ * Keep the entries for which `predicate(key, value)` is true. Only used with
+ * callbacks that perform no effects; see `do_filter` in `dict.gleam`.
+ */
+export function filter(predicate, dict) {
+  const transient = fold(dict, toTransient(make()), (transient, key, value) =>
+    predicate(key, value)
+      ? destructiveTransientInsert(key, value, transient)
+      : transient,
+  );
+  return fromTransient(transient);
+}
+
+/**
+ * Merge two dicts, calling `fun(key, left, right)` for keys in both. Only
+ * used with callbacks that perform no effects; see `do_combine` in
+ * `dict.gleam`.
+ */
+export function combine(fun, left, right) {
+  const [big, small, combineEntry] =
+    size(left) >= size(right)
+      ? [left, right, fun]
+      : [right, left, (key, l, r) => fun(key, r, l)];
+  const transient = fold(small, toTransient(big), (transient, key, value) =>
+    destructiveTransientUpdateWith(
+      key,
+      (existing) => combineEntry(key, existing, value),
+      value,
+      transient,
+    ),
+  );
+  return fromTransient(transient);
+}
+
+/**
+ * Every entry of a dict as a list of `[key, value]` pairs, without calling
+ * any Gleam code. See `entries` in `dict.gleam`.
+ */
+export function entries(dict) {
+  const pairs = [];
+  fold(dict, undefined, (_, key, value) => {
+    pairs.push([key, value]);
+  });
+  return toList(pairs);
 }
